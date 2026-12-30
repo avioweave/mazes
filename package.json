@@ -1,0 +1,26 @@
+{
+  "name": "@avioweave/mazes",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Maze generation for three.js: traditional hedge/corn/hay-bale mazes from an outline + entry/exit, and mirror mazes with reflection-aware layout — overhead + first-person navigation. Part of the AvioWeave family.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["src/", "README.md", "LICENSE"],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "three": ">=0.160.0"
+  },
+  "devDependencies": {
+    "three": "^0.170.0"
+  },
+  "keywords": ["avioweave", "three", "threejs", "procedural", "maze", "hedge-maze", "corn-maze", "mirror-maze"],
+  "author": "Lewis Moten",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/avioweave/mazes.git" }
+}

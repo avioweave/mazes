@@ -10,7 +10,7 @@
   :root { color-scheme: dark; }
   body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #15181c; color: #e7e9ec; display: flex; height: 100vh; }
   aside { width: 330px; padding: 14px; box-sizing: border-box; overflow: auto; background: #1b1f24; border-right: 1px solid #2b3036; }
-  main { flex: 1; position: relative; }
+  main { flex: 1; min-width: 0; position: relative; }
   canvas { display: block; width: 100%; height: 100%; }
   h1 { font-size: 16px; margin: 0 0 4px; }
   p.lede { color: #9aa3ad; margin-top: 0; }
@@ -22,8 +22,8 @@
   button:hover { background: #2a3038; }
   .radioRow { display: flex; gap: 10px; }
   .radioRow label { margin: 0; }
-  #stats { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.55); padding: 6px 10px; border-radius: 6px; font-size: 12px; max-width: 460px; white-space: pre-wrap; }
-  #hint { position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,.55); padding: 6px 10px; border-radius: 6px; font-size: 12px; }
+  #stats { pointer-events: none; position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.55); padding: 6px 10px; border-radius: 6px; font-size: 12px; max-width: 460px; white-space: pre-wrap; }
+  #hint { pointer-events: none; position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,.55); padding: 6px 10px; border-radius: 6px; font-size: 12px; }
   code { color: #ffd37a; }
   .modeRow { display: flex; gap: 6px; }
   .modeRow button { flex: 1; }
@@ -35,9 +35,7 @@
 <body>
 <aside>
   <h1>AvioWeave Mazes <small>demo</small></h1>
-  <p class="lede">Two distinct generators: a graph-maze recursive backtracker constrained
-    to an outline (hedge / corn / hay-bale), and a reflection-planned mirror-maze layout
-    (6 real-world variants). Click the overhead map to set entry/exit before generating.</p>
+  <p class="lede">Set the green start and red finish on the map, then generate a maze.</p>
 
   <fieldset>
     <legend>Maze type</legend>
@@ -99,12 +97,12 @@
       <button id="viewOverhead" class="active">Overhead</button>
       <button id="viewFirstPerson">First-person</button>
     </div>
-    <p class="lede" style="margin:6px 0 0;">First-person: WASD/arrows move, drag to look, wheel to dolly (no runaway speed — capped and Shift-adjustable, never multiplicative).</p>
+    <p class="lede" style="margin:6px 0 0;">Walk with WASD or the arrow keys. Drag to look around, scroll to step, or press R to restart. Check the map without losing your place.</p>
   </fieldset>
 
-  <output id="stats">Generating…</output>
 </aside>
 <main>
+  <output id="stats">Generating…</output>
   <div id="hint">Click the overhead map to place entry/exit, then Generate.</div>
 </main>
 <script type="module" src="./demo.js"></script>

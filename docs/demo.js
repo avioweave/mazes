@@ -1,5 +1,5 @@
 // AvioWeave Mazes demo — generates a traditional or mirror maze from UI controls,
-// click-to-place entry/exit on the overead map, and toggles between a real
+// click-to-place entry/exit on the overhead map, and toggles between a real
 // overhead (top-down orbit) view and a first-person walkthrough view.
 
 import * as THREE from 'three';
@@ -9,7 +9,7 @@ import {
   PRESET_SHAPES, polygonBounds,
   generateTraditionalMaze, buildTraditionalThemeGroup,
   generateMirrorMaze, buildMirrorThemeGroup,
-  mulberry32, hashSeed,
+  mulberry32, hashSeed, moveWalker,
 } from './src/index.js';
 
 const main = document.querySelector('main');
@@ -22,7 +22,8 @@ main.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0c0e11);
-scene.add(new THREE.HemisphereLight(0x8899aa, 0x11131a, 1.1));
+const sky = new THREE.HemisphereLight(0xe3edff, 0xbac49c, 1.6);
+scene.add(sky);
 const sun = new THREE.DirectionalLight(0xffffff, 1.1);
 sun.position.set(10, 20, 5);
 scene.add(sun);
@@ -30,6 +31,7 @@ scene.add(sun);
 let mazeGroup = new THREE.Group();
 scene.add(mazeGroup);
 
+let themeGroup, route, mirrorFaces, ceiling;
 let currentBounds = { minX: -12, maxX: 12, minZ: -8, maxZ: 8 };
 let entryPoint = { x: -10, z: -6 };
 let exitPoint = { x: 10, z: 6 };
@@ -46,7 +48,7 @@ overheadControls.enableDamping = true;
 function resetOverheadCam() {
   const b = currentBounds;
   const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
-  const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ, 4);
+  const span = Math.max((b.maxX - b.minX) / overheadCam.aspect, b.maxZ - b.minZ, 4);
   overheadCam.position.set(cx, span * 1.3, cz + 0.01);
   overheadControls.target.set(cx, 0, cz);
   overheadCam.near = 0.1; overheadCam.far = span * 10;
@@ -54,9 +56,7 @@ function resetOverheadCam() {
   overheadControls.update();
 }
 
-// First-person fly camera: WASD move, drag-to-look, wheel DOLLIES forward (not a
-// speed multiplier) with a hard speed cap — the exact fix this org's fly cameras
-// needed in avioweave/surfaces and avioweave/trees this session.
+// Grounded first-person camera. Both input paths use the same collision sweep.
 const fpCam = new THREE.PerspectiveCamera(70, 1, 0.05, 500);
 const fp = {
   yaw: 0, pitch: 0,
@@ -70,11 +70,12 @@ function fpForward() {
   return new THREE.Vector3(Math.sin(fp.yaw) * Math.cos(fp.pitch), Math.sin(fp.pitch), Math.cos(fp.yaw) * Math.cos(fp.pitch));
 }
 function resetFirstPersonCam() {
-  const start = window.__lastEntry ?? entryPoint;
-  const target = window.__lastExit ?? exitPoint;
+  dirty = true;
+  const start = route[0];
+  const target = route[1] ?? start;
   fp.pos.set(start.x, 1.7, start.z);
   fp.yaw = Math.atan2(target.x - start.x, target.z - start.z);
-  fp.pitch = 0;
+  fp.pitch = -0.14;
   applyFpCamera();
 }
 function applyFpCamera() {
@@ -83,11 +84,20 @@ function applyFpCamera() {
   fpCam.lookAt(fp.pos.x + f.x, fp.pos.y + f.y, fp.pos.z + f.z);
 }
 
+// Geometry and lights are static between generations. Reuse the last frame
+// while idle instead of redrawing every reflection on every animation tick.
+let dirty = true;
+overheadControls.addEventListener('change', () => { dirty = true; });
 let activeCam = overheadCam;
 let mode = 'overhead';
 
 function setMode(next) {
+  dirty = true;
   mode = next;
+  fp.keys.clear();
+  fp.dragging = false;
+  if (ceiling) ceiling.visible = mode === 'firstPerson';
+  if (mirrorFaces) mirrorFaces.visible = mode === 'firstPerson';
   document.getElementById('viewOverhead').classList.toggle('active', mode === 'overhead');
   document.getElementById('viewFirstPerson').classList.toggle('active', mode === 'firstPerson');
   if (mode === 'overhead') {
@@ -97,8 +107,7 @@ function setMode(next) {
   } else {
     activeCam = fpCam;
     overheadControls.enabled = false;
-    resetFirstPersonCam();
-    hint.textContent = 'First-person: WASD/arrows move, drag to look, wheel dollies forward.';
+    hint.textContent = 'WASD or arrows to walk · Drag to look · Wheel to step · R to restart';
   }
 }
 document.getElementById('viewOverhead').addEventListener('click', () => setMode('overhead'));
@@ -115,24 +124,37 @@ window.addEventListener('pointermove', (e) => {
   if (mode !== 'firstPerson' || !fp.dragging) return;
   const dx = e.clientX - fp.lastX, dy = e.clientY - fp.lastY;
   fp.lastX = e.clientX; fp.lastY = e.clientY;
+  dirty = true;
   fp.yaw -= dx * 0.004;
   fp.pitch = Math.max(-1.3, Math.min(1.3, fp.pitch - dy * 0.004));
 });
-window.addEventListener('keydown', (e) => fp.keys.add(e.key.toLowerCase()));
+window.addEventListener('blur', () => fp.keys.clear());
+window.addEventListener('keydown', (e) => {
+  if (mode !== 'firstPerson' || e.target.matches('input,select') || e.ctrlKey || e.metaKey) return;
+  const key = e.key.toLowerCase();
+  if (key === 'r') resetFirstPersonCam();
+  if (key.startsWith('arrow')) e.preventDefault();
+  fp.keys.add(key);
+});
 window.addEventListener('keyup', (e) => fp.keys.delete(e.key.toLowerCase()));
 renderer.domElement.addEventListener('wheel', (e) => {
   if (mode !== 'firstPerson') return;
   e.preventDefault();
   // Dolly along the forward vector; a fixed step per tick, not a speed multiplier.
   const step = Math.max(-0.6, Math.min(0.6, -e.deltaY * 0.0015));
-  const f = fpForward();
-  fp.pos.addScaledVector(f, step);
+  walk(new THREE.Vector3(Math.sin(fp.yaw), 0, Math.cos(fp.yaw)).multiplyScalar(step));
 }, { passive: false });
+
+function walk(delta) {
+  const { x, z } = moveWalker(fp.pos, delta, themeGroup.userData.obstacles);
+  if (fp.pos.x !== x || fp.pos.z !== z) dirty = true;
+  fp.pos.set(x, fp.pos.y, z);
+}
 
 function updateFirstPerson(dt) {
   if (mode !== 'firstPerson') return;
-  const f = fpForward();
-  const right = new THREE.Vector3(f.z, 0, -f.x).normalize();
+  const f = new THREE.Vector3(Math.sin(fp.yaw), 0, Math.cos(fp.yaw));
+  const right = new THREE.Vector3(-f.z, 0, f.x);
   const move = new THREE.Vector3();
   if (fp.keys.has('w') || fp.keys.has('arrowup')) move.add(f);
   if (fp.keys.has('s') || fp.keys.has('arrowdown')) move.sub(f);
@@ -140,9 +162,15 @@ function updateFirstPerson(dt) {
   if (fp.keys.has('a') || fp.keys.has('arrowleft')) move.sub(right);
   if (move.lengthSq() > 0) {
     move.normalize().multiplyScalar(fp.moveSpeed * dt);
-    fp.pos.add(move);
+    walk(move);
   }
-  fp.pos.y = 1.7; // stay at eye height — no fly-through-floor/ceiling in this demo
+  if (!dirty) return;
+  const arches = themeGroup.userData.arches ?? [];
+  const distance = Math.min(...arches.map(a => Math.hypot(fp.pos.x - a.x, fp.pos.z - a.z)));
+  fp.pos.y = 1.7 - 0.18 * (1 - THREE.MathUtils.smoothstep(distance, 0.2, 0.7));
+  if (mirrorFaces) {
+    for (const face of mirrorFaces.children) face.visible = fp.pos.distanceToSquared(face.position) < 36;
+  }
   applyFpCamera();
 }
 
@@ -200,9 +228,19 @@ function markPoint(p, color) {
 
 function generate() {
   scene.remove(mazeGroup);
+  mazeGroup.traverse(obj => {
+    obj.geometry?.dispose();
+    if (obj.isReflector || obj.isInstancedMesh) obj.dispose();
+    if (!obj.isReflector) obj.material?.dispose();
+  });
   mazeGroup = new THREE.Group();
   const seed = document.getElementById('seedInput').value || 'seed';
   const mazeType = document.querySelector('input[name=mazeType]:checked').value;
+
+  const dark = mazeType === 'mirror' && document.getElementById('darkMode').checked;
+  sun.intensity = dark ? 0.06 : 1.1;
+  sky.intensity = dark ? 0.1 : 1.6;
+  scene.background.set(mazeType === 'traditional' ? 0x9dbdd1 : 0x0c0e11);
 
   if (mazeType === 'traditional') {
     const shapeKey = document.getElementById('shapeSelect').value;
@@ -212,6 +250,7 @@ function generate() {
     currentBounds = polygonBounds(polygon);
     const maze = generateTraditionalMaze(seed, polygon, entryPoint, exitPoint, { cellSize: 2, braid });
     const group = buildTraditionalThemeGroup(maze, theme, hashSeed(seed + ':theme'));
+    themeGroup = group;
     mazeGroup.add(group);
     mazeGroup.add(addGroundQuad(currentBounds));
     mazeGroup.add(markPoint({ x: maze.entryCell.x, z: maze.entryCell.z }, 0x33dd66));
@@ -222,18 +261,16 @@ function generate() {
       `braid: ${braid}, solution path length: ${maze.solutionPath.length} cells`,
       `wall segments: ${group.userData.wallSegmentCount}, wall height: ${group.userData.wallHeight}m`,
     ].join('\n');
-    window.__lastEntry = { x: maze.entryCell.x, z: maze.entryCell.z };
-    window.__lastExit = { x: maze.exitCell.x, z: maze.exitCell.z };
+    route = maze.solutionPath;
   } else {
     const theme = document.getElementById('mirrorTheme').value;
-    const dark = document.getElementById('darkMode').checked;
     const maze = generateMirrorMaze(seed, entryPoint, exitPoint);
     const group = buildMirrorThemeGroup(maze, theme, { seed: hashSeed(seed + ':theme'), dark });
+    themeGroup = group;
     mazeGroup.add(group);
-    const b = polygonBounds([
-      { x: Math.min(entryPoint.x, exitPoint.x) - 3, z: Math.min(entryPoint.z, exitPoint.z) - 3 },
-      { x: Math.max(entryPoint.x, exitPoint.x) + 3, z: Math.max(entryPoint.z, exitPoint.z) + 3 },
-    ]);
+    const b = polygonBounds(maze.nodes.flatMap(p => [
+      { x: p.x - 2, z: p.z - 2 }, { x: p.x + 2, z: p.z + 2 },
+    ]));
     currentBounds = b;
     mazeGroup.add(addGroundQuad(b, dark ? 0x05070a : 0x11141a));
     mazeGroup.add(markPoint(entryPoint, 0x33dd66));
@@ -244,13 +281,15 @@ function generate() {
       `clearance height: ${group.userData.clearanceHeight}m${theme === 'skyline-caverns' ? ' (duck-under arches)' : ''}`,
       `connected entry->exit: ${maze.reached}`,
     ].join('\n');
-    window.__lastEntry = entryPoint;
-    window.__lastExit = exitPoint;
+    route = maze.nodes;
   }
 
   scene.add(mazeGroup);
   resetOverheadCam();
-  if (mode === 'firstPerson') resetFirstPersonCam();
+  mirrorFaces = themeGroup.getObjectByName('mirror-faces');
+  ceiling = themeGroup.getObjectByName('ceiling');
+  resetFirstPersonCam();
+  setMode(mode);
 }
 
 document.getElementById('regen').addEventListener('click', generate);
@@ -263,6 +302,7 @@ document.getElementById('newSeed').addEventListener('click', () => {
 
 function resize() {
   const w = main.clientWidth, h = main.clientHeight;
+  dirty = true;
   renderer.setSize(w, h);
   for (const cam of [overheadCam, fpCam]) { cam.aspect = w / h; cam.updateProjectionMatrix(); }
 }
@@ -275,11 +315,13 @@ function tick(t) {
   lastT = t;
   if (mode === 'overhead') overheadControls.update();
   else updateFirstPerson(dt);
-  renderer.render(scene, activeCam);
+  if (dirty) {
+    renderer.render(scene, activeCam);
+    dirty = false;
+  }
   requestAnimationFrame(tick);
 }
 
 updateEntryExitLabels();
 generate();
-setMode('overhead');
 requestAnimationFrame(tick);

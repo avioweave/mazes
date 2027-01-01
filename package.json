@@ -11,12 +11,14 @@
   },
   "files": ["src/", "README.md", "LICENSE"],
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "node test/browser.mjs"
   },
   "peerDependencies": {
     "three": ">=0.160.0"
   },
   "devDependencies": {
+    "playwright-core": "^1.65.1",
     "three": "^0.170.0"
   },
   "keywords": ["avioweave", "three", "threejs", "procedural", "maze", "hedge-maze", "corn-maze", "mirror-maze"],

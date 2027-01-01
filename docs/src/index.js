@@ -21,3 +21,5 @@ export {
   MIRROR_THEMES, CLEARANCE_HEIGHTS, buildMirrorThemeGroup,
   buildGlowingEggProp, buildDragonDisplayProp,
 } from './mirror-theme.js';
+
+export { canStandAt, moveWalker } from './navigation.js';

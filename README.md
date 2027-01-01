@@ -66,3 +66,9 @@ Lewis named, kept distinct rather than merged into one generic "mirror maze":
 Both an **overhead (top-down) view** and a **first-person walkthrough view**
 are required — not optional extras — since a maze's whole point is how
 different it feels from above versus from inside.
+
+[Open the demo](https://avioweave.github.io/mazes/) or read the
+[walkthrough audit and verification instructions](AUDIT.md). Select a maze
+type and theme, click **Generate**, then switch to **First-person**. Walk with
+WASD or the arrow keys, drag to look around, scroll to step and press R to
+restart. Switching to **Overhead** preserves your place.

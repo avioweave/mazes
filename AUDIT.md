@@ -40,3 +40,23 @@ Run `npm ci`, `npm test` and `npx playwright-core install chromium`. Serve
 `docs/` with `python3 -m http.server 8000 --directory docs` and run
 `npm run test:browser` in a second terminal. To check the deployed version,
 run `npm run test:browser -- https://avioweave.github.io/mazes/`.
+
+## Cross-audit addendum (re-verified independently, no new bugs)
+
+Re-ran this audit's own evidence from scratch rather than trusting the write-up above: `npm ci && npm test`
+— 32/32 pass. `npm run test:browser -- https://avioweave.github.io/mazes/` against the live deployed site —
+all 9 themes (3 traditional, 6 mirror) checked in both overhead and first-person cameras, 0 console/page
+errors. GitHub Pages' last two deploy runs both show `success`. Manually drove a first-person walk through
+the live skyline-caverns mirror variant (WASD) and observed a reflected sightline at a bend that reads as a
+continuing corridor — confirms `mirrorNormalFor()` (law-of-reflection normal: `d - 2(d·n)n ≈ r`, tested in
+`test/mirror-maze.test.mjs`) is driving a genuinely misleading sightline, not a flat cosmetic mirror.
+
+Also checked this repo's one real external dependency direction: `avioweave/controls` (audited separately,
+see that repo's own `AUDIT.md`) has no code dependency on this repo and vice versa — the two repos share no
+import surface, so there is nothing to cross-wire here.
+
+**Needs Lewis's decision:** none newly found. The only standing open item is the one already named above
+under "Design limits and assets" — exact replicas of the real venues (Skyline Caverns, Front Royal, etc.)
+would need reference measurements/artwork the brief doesn't supply; the current stylized procedural
+geometry is a deliberate substitute, not a bug, but whether to commission real reference material is
+Lewis's call.
